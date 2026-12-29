@@ -19,9 +19,15 @@ namespace KdeInference
 {
 
 enum class ElementType {
-    Float32,
-    Int64,
-    Bool,
+    Float32 = 0,
+    Int64 = 1,
+    Bool = 2,
+    Float16 = 3,
+    BFloat16 = 4,
+    Int32 = 5,
+    Int16 = 6,
+    Int8 = 7,
+    UInt8 = 8,
 };
 
 enum class DeviceKind {
@@ -56,6 +62,12 @@ inline std::size_t elementByteSize(ElementType t)
     case ElementType::Float32: return sizeof(float);
     case ElementType::Int64: return sizeof(int64_t);
     case ElementType::Bool: return sizeof(uint8_t);
+    case ElementType::Float16: return sizeof(uint16_t);
+    case ElementType::BFloat16: return sizeof(uint16_t);
+    case ElementType::Int32: return sizeof(int32_t);
+    case ElementType::Int16: return sizeof(int16_t);
+    case ElementType::Int8: return sizeof(int8_t);
+    case ElementType::UInt8: return sizeof(uint8_t);
     }
     return 1;
 }
@@ -65,9 +77,11 @@ struct Tensor {
     std::vector<int64_t> shape;
     std::vector<uint8_t> bytes;
 
+    /// Returns the number of elements represented by `shape`.
+    /// An empty `shape` (rank 0) represents a 0D scalar tensor (1 element).
     std::size_t elementCount() const
     {
-        if (shape.empty()) return 0;
+        if (shape.empty()) return 1;
         std::size_t n = 1;
         for (int64_t d : shape) {
             if (d <= 0) return 0;
@@ -110,6 +124,31 @@ struct Tensor {
         return t;
     }
 
+    static Tensor makeInt32(std::vector<int64_t> dims, int32_t fill = 0)
+    {
+        Tensor t;
+        t.type = ElementType::Int32;
+        t.shape = std::move(dims);
+        const std::size_t n = t.elementCount();
+        if (n > std::numeric_limits<std::size_t>::max() / sizeof(int32_t)) {
+            throw std::overflow_error("Tensor Int32 byte size overflow");
+        }
+        t.bytes.resize(n * sizeof(int32_t));
+        auto *p = t.int32Data();
+        for (std::size_t i = 0; i < n; ++i) p[i] = fill;
+        return t;
+    }
+
+    static Tensor makeUInt8(std::vector<int64_t> dims, uint8_t fill = 0)
+    {
+        Tensor t;
+        t.type = ElementType::UInt8;
+        t.shape = std::move(dims);
+        const std::size_t n = t.elementCount();
+        t.bytes.assign(n, fill);
+        return t;
+    }
+
     static Tensor makeBool(std::vector<int64_t> dims, uint8_t fill = 0)
     {
         Tensor t;
@@ -140,6 +179,28 @@ struct Tensor {
     {
         if (type != ElementType::Int64) throw std::runtime_error("Tensor is not Int64");
         return reinterpret_cast<const int64_t *>(bytes.data());
+    }
+
+    int32_t *int32Data()
+    {
+        if (type != ElementType::Int32) throw std::runtime_error("Tensor is not Int32");
+        return reinterpret_cast<int32_t *>(bytes.data());
+    }
+    const int32_t *int32Data() const
+    {
+        if (type != ElementType::Int32) throw std::runtime_error("Tensor is not Int32");
+        return reinterpret_cast<const int32_t *>(bytes.data());
+    }
+
+    uint8_t *uint8Data()
+    {
+        if (type != ElementType::UInt8) throw std::runtime_error("Tensor is not UInt8");
+        return bytes.data();
+    }
+    const uint8_t *uint8Data() const
+    {
+        if (type != ElementType::UInt8) throw std::runtime_error("Tensor is not UInt8");
+        return bytes.data();
     }
 
     uint8_t *boolData()

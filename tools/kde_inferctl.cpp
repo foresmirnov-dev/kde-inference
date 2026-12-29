@@ -40,7 +40,19 @@ Tensor makeZeroInputForSpec(const TensorSpec &spec)
     switch (spec.type) {
     case ElementType::Float32: return Tensor::makeFloat32(shape, 0.0f);
     case ElementType::Int64: return Tensor::makeInt64(shape, 0);
+    case ElementType::Int32: return Tensor::makeInt32(shape, 0);
+    case ElementType::UInt8: return Tensor::makeUInt8(shape, 0);
     case ElementType::Bool: return Tensor::makeBool(shape, 1);
+    case ElementType::Float16:
+    case ElementType::BFloat16:
+    case ElementType::Int16:
+    case ElementType::Int8: {
+        Tensor t;
+        t.type = spec.type;
+        t.shape = std::move(shape);
+        t.bytes.assign(t.elementCount() * elementByteSize(spec.type), 0);
+        return t;
+    }
     }
     return Tensor::makeFloat32(shape, 0.0f);
 }
@@ -145,12 +157,23 @@ int main(int argc, char **argv)
             }
 
             std::cout << "=== Cross-vendor matrix: " << modelPath.filename().string() << " (" << runs << " runs) ===\n";
-            const std::vector<std::pair<std::string, DeviceKind>> configs = {
+            std::vector<std::pair<std::string, DeviceKind>> configs = {
                 {"openvino", DeviceKind::Npu},
                 {"openvino", DeviceKind::Gpu},
                 {"openvino", DeviceKind::Cpu},
-                {"onnxruntime", DeviceKind::Cpu},
             };
+            const auto allBackends = Engine::listBackends();
+            for (const auto &b : allBackends) {
+                if (b.id == "onnxruntime") {
+                    for (DeviceKind dk : b.devices) {
+                        if (dk == DeviceKind::Gpu) {
+                            configs.emplace_back("onnxruntime", DeviceKind::Gpu);
+                            break;
+                        }
+                    }
+                }
+            }
+            configs.emplace_back("onnxruntime", DeviceKind::Cpu);
             for (const auto &[b, d] : configs) {
                 try {
                     runBenchOne(modelPath, b, d, runs);
