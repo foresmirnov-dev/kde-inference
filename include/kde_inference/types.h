@@ -157,6 +157,8 @@ struct SessionOptions {
     /// Optional static input shapes (key = input name or "" for single-input models).
     std::map<std::string, std::vector<int64_t>> staticInputShapes;
     int intraOpThreads = 0;
+    /// Force FP32 accumulation on GPU backends to prevent FP16 overflow/NaN on sensitive ViT/INT8 graphs.
+    bool preferFloat32 = false;
 };
 
 struct BackendInfo {

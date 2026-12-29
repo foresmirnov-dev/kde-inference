@@ -174,6 +174,9 @@ public:
                 if (dev == "CPU" && options.intraOpThreads > 0) {
                     props[ov::inference_num_threads.name()] = options.intraOpThreads;
                 }
+                if (dev == "GPU" && options.preferFloat32) {
+                    props[ov::hint::inference_precision.name()] = ov::element::f32;
+                }
                 m_compiled = core.compile_model(model, dev, props);
                 m_req = m_compiled.create_infer_request();
                 m_deviceName = dev;
