@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: 2026 kde-inference contributors
+# SPDX-License-Identifier: BSD-3-Clause
+
+name: CI (x86_64 & ARM64)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu 24.04 (x86_64, ONNX Runtime CPU — no OpenVINO)
+            runner: ubuntu-24.04
+            ort_arch: x64
+          - name: Ubuntu 24.04 (ARM64 aarch64, ONNX Runtime CPU — no OpenVINO)
+            runner: ubuntu-24.04-arm
+            ort_arch: aarch64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6 & build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config curl ca-certificates \
+            qt6-base-dev qt6-base-dev-tools
+
+      - name: Download ONNX Runtime (${{ matrix.ort_arch }})
+        run: |
+          ORT_VER="1.20.1"
+          curl -fSL "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VER}/onnxruntime-linux-${{ matrix.ort_arch }}-${ORT_VER}.tgz" -o ort.tgz
+          mkdir -p "$RUNNER_TEMP/ort"
+          tar -xzf ort.tgz --strip-components=1 -C "$RUNNER_TEMP/ort"
+          rm -f ort.tgz
+
+      - name: Configure & Build (strict warnings, zero OpenVINO dependency)
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/install" \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/ort" \
+            -DBUILD_TESTING=ON
+          cmake --build build -j"$(nproc)"
+          cmake --install build
+
+      - name: Verify plugin & run ctest + kde-inferctl
+        env:
+          LD_LIBRARY_PATH: "${{ runner.temp }}/ort/lib:${{ runner.temp }}/install/lib"
+          KDE_INFERENCE_PLUGIN_DIR: "${{ runner.temp }}/install/lib/kde-inference/plugins"
+        run: |
+          ls -la "$RUNNER_TEMP/install/lib/kde-inference/plugins/"
+          test -f "$RUNNER_TEMP/install/lib/kde-inference/plugins/libkde_inference_ort.so"
+          "$RUNNER_TEMP/install/bin/kde-inferctl" list
+          ctest --test-dir build --output-on-failure -V
