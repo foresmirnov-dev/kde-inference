@@ -98,11 +98,11 @@ See [examples/quickstart.cpp](examples/quickstart.cpp) for a minimal complete pr
 
 All built on `libkde-inference` with zero direct linkage to vendor ML runtimes:
 
-1. **`kde-visual-search`** — Local semantic media search (photos, infographics, screenshots, video keyframes & speech, audio notes, and hybrid Baloo documents) for **Dolphin** (`aisearch:/`), **KRunner**, and **System Settings** (`kcm_smartsearch`).
-2. **`kfilemetadata-ai-ocr`** — KFileMetaData / Baloo extractor plugin enabling native full-text search inside images, screenshots, multi-page TIFFs, and scanned PDFs directly from **Dolphin** and **KRunner** (dynamic multi-script OCR packs).
-3. **`spectacle-npu`** — Smart screenshot tool: multilingual OCR, 1-click background cutout, and interactive face/PII/secrets redaction (`Gitleaks` MIT + `GLiNER-Multi-PII` Apache-2.0).
-4. **`pipewire-npu-denoise`** — Real-time PipeWire virtual microphone noise suppression (`DeepFilterNet3`).
-5. **`npud`** — Optional lightweight Rust D-Bus priority broker and shared XDG model catalog (`~/.local/share/ai-models/`).
+1. **[`kde-visual-search`](https://github.com/foresmirnov-dev/kde-visual-search)** — Local semantic media search (photos, graphics, screenshots, video keyframes & speech, audio/voice recordings, and hybrid Baloo documents) for **Dolphin** (`aisearch:/`), **KRunner**, and **System Settings** (`kcm_smartsearch`).
+2. **[`kfilemetadata-ai-ocr`](https://github.com/foresmirnov-dev/kfilemetadata-ai-ocr)** — KFileMetaData / Baloo extractor plugin enabling native full-text search inside images, screenshots, multi-page TIFFs, and scanned PDFs directly from **Dolphin** and **KRunner** (dynamic multi-script OCR packs).
+3. **`spectacle-npu`** *(companion prototype)* — Smart screenshot tool: multilingual OCR, 1-click background cutout, and interactive face/PII/secrets redaction.
+4. **`pipewire-npu-denoise`** *(companion prototype)* — Real-time PipeWire virtual microphone noise suppression (`DeepFilterNet3`).
+5. **`npud`** *(optional)* — Lightweight D-Bus priority broker and shared XDG model catalog (`~/.local/share/ai-models/`).
 
 ## License
 
