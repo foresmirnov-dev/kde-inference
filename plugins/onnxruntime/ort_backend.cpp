@@ -45,9 +45,9 @@ public:
 
         Ort::SessionOptions so;
         so.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-        if (options.intraOpThreads > 0) {
-            so.SetIntraOpNumThreads(options.intraOpThreads);
-        }
+        // Disable unbounded CPU memory arena growth (prevents multi-GB RSS retention in long-lived daemons).
+        so.DisableCpuMemArena();
+        so.SetIntraOpNumThreads(options.intraOpThreads > 0 ? options.intraOpThreads : 4);
 
         auto hasProvider = [&](const std::string &name) {
             return std::find(availableProviders.begin(), availableProviders.end(), name) != availableProviders.end();
@@ -102,9 +102,8 @@ public:
             // Fall back cleanly to pure CPU Execution Provider if accelerated EP failed on this model.
             Ort::SessionOptions cpuOpts;
             cpuOpts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-            if (options.intraOpThreads > 0) {
-                cpuOpts.SetIntraOpNumThreads(options.intraOpThreads);
-            }
+            cpuOpts.DisableCpuMemArena();
+            cpuOpts.SetIntraOpNumThreads(options.intraOpThreads > 0 ? options.intraOpThreads : 4);
             m_session = std::make_unique<Ort::Session>(env, modelPath.c_str(), cpuOpts);
             m_deviceKind = DeviceKind::Cpu;
             m_providerLabel = "CPU";
