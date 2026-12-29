@@ -72,8 +72,11 @@ bool AcceleratorLease::acquire(const QString &client, const QString &priority, q
         release();
     }
     auto bus = QDBusConnection::sessionBus();
+    // Safe no-op when no optional NPU broker daemon is running on the system:
+    // allow callers (e.g. kfilemetadata-ai-ocr) to run inference directly instead of failing.
     if (!bus.isConnected() || !bus.interface() || !bus.interface()->isServiceRegistered(kService)) {
-        return false;
+        m_granted.store(true, std::memory_order_release);
+        return true;
     }
 
     if (!m_connected) {

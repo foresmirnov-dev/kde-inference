@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -70,7 +71,11 @@ struct Tensor {
         std::size_t n = 1;
         for (int64_t d : shape) {
             if (d <= 0) return 0;
-            n *= static_cast<std::size_t>(d);
+            const auto du = static_cast<std::size_t>(d);
+            if (du > std::numeric_limits<std::size_t>::max() / n) {
+                throw std::overflow_error("Tensor shape element count overflow");
+            }
+            n *= du;
         }
         return n;
     }
@@ -81,6 +86,9 @@ struct Tensor {
         t.type = ElementType::Float32;
         t.shape = std::move(dims);
         const std::size_t n = t.elementCount();
+        if (n > std::numeric_limits<std::size_t>::max() / sizeof(float)) {
+            throw std::overflow_error("Tensor Float32 byte size overflow");
+        }
         t.bytes.resize(n * sizeof(float));
         auto *p = t.floatData();
         for (std::size_t i = 0; i < n; ++i) p[i] = fill;
@@ -93,6 +101,9 @@ struct Tensor {
         t.type = ElementType::Int64;
         t.shape = std::move(dims);
         const std::size_t n = t.elementCount();
+        if (n > std::numeric_limits<std::size_t>::max() / sizeof(int64_t)) {
+            throw std::overflow_error("Tensor Int64 byte size overflow");
+        }
         t.bytes.resize(n * sizeof(int64_t));
         auto *p = t.int64Data();
         for (std::size_t i = 0; i < n; ++i) p[i] = fill;

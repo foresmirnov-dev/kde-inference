@@ -49,14 +49,14 @@ std::vector<fs::path> pluginSearchDirs()
     if (const char *envDir = std::getenv("KDE_INFERENCE_PLUGIN_DIR"); envDir && *envDir) {
         dirs.emplace_back(envDir);
     }
-    const fs::path home(envOr("HOME", "/tmp"));
-    dirs.push_back(home / ".local" / "lib" / "kde-inference" / "plugins");
-    dirs.push_back(home / ".local" / "lib64" / "kde-inference" / "plugins");
+    // Never fall back to world-writable /tmp for dlopen() plugin discovery when HOME is unset.
+    if (const char *homeEnv = std::getenv("HOME"); homeEnv && *homeEnv) {
+        const fs::path home(homeEnv);
+        dirs.push_back(home / ".local" / "lib" / "kde-inference" / "plugins");
+        dirs.push_back(home / ".local" / "lib64" / "kde-inference" / "plugins");
+    }
 #ifdef KDE_INFERENCE_INSTALL_PLUGIN_DIR
     dirs.emplace_back(KDE_INFERENCE_INSTALL_PLUGIN_DIR);
-#endif
-#ifdef KDE_INFERENCE_BUILD_PLUGIN_DIR
-    dirs.emplace_back(KDE_INFERENCE_BUILD_PLUGIN_DIR);
 #endif
     dirs.emplace_back("/usr/local/lib/kde-inference/plugins");
     dirs.emplace_back("/usr/lib/kde-inference/plugins");
@@ -144,14 +144,20 @@ fs::path Engine::sharedModelsRoot()
 {
     const std::string xdg = envOr("XDG_DATA_HOME", "");
     if (!xdg.empty()) return fs::path(xdg) / "ai-models";
-    return fs::path(envOr("HOME", "/tmp")) / ".local" / "share" / "ai-models";
+    if (const char *homeEnv = std::getenv("HOME"); homeEnv && *homeEnv) {
+        return fs::path(homeEnv) / ".local" / "share" / "ai-models";
+    }
+    return fs::path("/usr/share/ai-models");
 }
 
 fs::path Engine::defaultCacheDir()
 {
     const std::string xdg = envOr("XDG_CACHE_HOME", "");
     if (!xdg.empty()) return fs::path(xdg) / "kde-inference";
-    return fs::path(envOr("HOME", "/tmp")) / ".cache" / "kde-inference";
+    if (const char *homeEnv = std::getenv("HOME"); homeEnv && *homeEnv) {
+        return fs::path(homeEnv) / ".cache" / "kde-inference";
+    }
+    return {};
 }
 
 std::vector<BackendInfo> Engine::listBackends()

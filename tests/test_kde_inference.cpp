@@ -16,18 +16,19 @@ class TestKdeInference : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
-    void testDiscoversBothPlugins()
+    void testDiscoversPlugins()
     {
         const auto backends = Engine::listBackends();
-        QVERIFY(backends.size() >= 2);
-        auto hasId = [&](const std::string &id) {
-            return std::any_of(backends.begin(), backends.end(), [&](const BackendInfo &b) { return b.id == id; });
-        };
-        QVERIFY(hasId("openvino"));
-        QVERIFY(hasId("onnxruntime"));
+        if (backends.empty()) {
+            QSKIP("No backend plugins built (neither OpenVINO nor ONNX Runtime found at configure time)");
+        }
+        for (const auto &b : backends) {
+            QVERIFY(!b.id.empty());
+            QVERIFY(!b.devices.empty());
+        }
     }
 
-    void testTensorHelpers()
+    void testTensorHelpersAndOverflow()
     {
         auto f = Tensor::makeFloat32({1, 3, 4}, 2.5f);
         QCOMPARE(f.elementCount(), static_cast<std::size_t>(12));
@@ -39,10 +40,27 @@ private Q_SLOTS:
 
         auto b = Tensor::makeBool({1, 4}, 1);
         QCOMPARE(b.boolData()[2], static_cast<uint8_t>(1));
+
+        Tensor huge;
+        huge.shape = {1LL << 32, 1LL << 33};
+        bool threw = false;
+        try {
+            (void)huge.elementCount();
+        } catch (const std::overflow_error &) {
+            threw = true;
+        }
+        QVERIFY(threw);
     }
 
     void testCrossBackendParityOnSharedYuNet()
     {
+        const auto backends = Engine::listBackends();
+        auto hasId = [&](const std::string &id) {
+            return std::any_of(backends.begin(), backends.end(), [&](const BackendInfo &b) { return b.id == id; });
+        };
+        if (!hasId("openvino") || !hasId("onnxruntime")) {
+            QSKIP("Both openvino and onnxruntime plugins are required for cross-backend parity test");
+        }
         const auto model = Engine::resolveModel("face-yunet", "vision/face_detection_yunet_2023mar.onnx");
         if (model.empty()) {
             QSKIP("Shared YuNet model not present in ~/.local/share/ai-models/");

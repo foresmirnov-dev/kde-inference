@@ -39,7 +39,6 @@ target_include_directories(kde-inference PUBLIC
 )
 target_compile_definitions(kde-inference PRIVATE
     KDE_INFERENCE_INSTALL_PLUGIN_DIR="${CMAKE_INSTALL_FULL_LIBDIR}/kde-inference/plugins"
-    KDE_INFERENCE_BUILD_PLUGIN_DIR="${CMAKE_CURRENT_BINARY_DIR}/plugins"
 )
 target_link_libraries(kde-inference PUBLIC Qt6::Core Qt6::DBus PRIVATE ${CMAKE_DL_LIBS})
 target_compile_options(kde-inference PRIVATE -Wall -Wextra -Wpedantic)
@@ -58,20 +57,42 @@ if(OpenVINO_FOUND)
     install(TARGETS kde_inference_openvino LIBRARY DESTINATION ${KDE_INFERENCE_PLUGIN_INSTALL_DIR})
 endif()
 
-# 3. Optional dynamic backend plugin: ONNX Runtime (CUDA / ROCm-MIGraphX / OpenVINO EP / CPU)
+# 3. Optional dynamic backend plugin: ONNX Runtime (CUDA / ROCm-MIGraphX / OpenVINO EP / XNNPACK / CPU)
+set(KDE_INFERENCE_HAS_ORT FALSE)
 if(PkgConfig_FOUND)
     pkg_check_modules(ONNXRUNTIME QUIET IMPORTED_TARGET libonnxruntime)
+    if(ONNXRUNTIME_FOUND)
+        set(KDE_INFERENCE_HAS_ORT TRUE)
+        set(KDE_INFERENCE_ORT_TARGET PkgConfig::ONNXRUNTIME)
+    endif()
 endif()
-if(ONNXRUNTIME_FOUND)
-    message(STATUS "kde-inference: building ONNX Runtime backend plugin (cross-vendor CUDA/ROCm/CPU)")
+if(NOT KDE_INFERENCE_HAS_ORT)
+    find_path(ONNXRUNTIME_INCLUDE_DIR NAMES onnxruntime_cxx_api.h PATH_SUFFIXES onnxruntime onnxruntime/core/session)
+    find_library(ONNXRUNTIME_LIBRARY NAMES onnxruntime)
+    if(ONNXRUNTIME_INCLUDE_DIR AND ONNXRUNTIME_LIBRARY)
+        add_library(KdeInference_ORT_Imported UNKNOWN IMPORTED)
+        set_target_properties(KdeInference_ORT_Imported PROPERTIES
+            IMPORTED_LOCATION "${ONNXRUNTIME_LIBRARY}"
+            INTERFACE_INCLUDE_DIRECTORIES "${ONNXRUNTIME_INCLUDE_DIR}"
+        )
+        set(KDE_INFERENCE_HAS_ORT TRUE)
+        set(KDE_INFERENCE_ORT_TARGET KdeInference_ORT_Imported)
+    endif()
+endif()
+if(KDE_INFERENCE_HAS_ORT)
+    message(STATUS "kde-inference: building ONNX Runtime backend plugin (cross-vendor CUDA/ROCm/XNNPACK/CPU)")
     add_library(kde_inference_ort MODULE plugins/onnxruntime/ort_backend.cpp)
     set_target_properties(kde_inference_ort PROPERTIES
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugins"
     )
     target_include_directories(kde_inference_ort PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-    target_link_libraries(kde_inference_ort PRIVATE PkgConfig::ONNXRUNTIME)
+    target_link_libraries(kde_inference_ort PRIVATE ${KDE_INFERENCE_ORT_TARGET})
     target_compile_options(kde_inference_ort PRIVATE -Wall -Wextra -Wpedantic)
     install(TARGETS kde_inference_ort LIBRARY DESTINATION ${KDE_INFERENCE_PLUGIN_INSTALL_DIR})
+endif()
+
+if(NOT OpenVINO_FOUND AND NOT KDE_INFERENCE_HAS_ORT)
+    message(WARNING "kde-inference: neither OpenVINO nor ONNX Runtime was found — building core library with 0 backend plugins! Install openvino or onnxruntime development packages.")
 endif()
 
 # 4. CLI diagnostics and cross-backend benchmark tool

@@ -9,7 +9,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -21,6 +23,36 @@ namespace KdeInference
 
 namespace
 {
+
+float fp16ToFloat32(uint16_t h) noexcept
+{
+    const uint32_t sign = static_cast<uint32_t>(h & 0x8000u) << 16;
+    const uint32_t exp = (h >> 10) & 0x1Fu;
+    const uint32_t mant = h & 0x03FFu;
+    uint32_t bits = 0;
+    if (exp == 0) {
+        if (mant == 0) {
+            bits = sign;
+        } else {
+            // Subnormal half-float
+            uint32_t m = mant;
+            int32_t e = -14;
+            while ((m & 0x0400u) == 0) {
+                m <<= 1;
+                --e;
+            }
+            m &= 0x03FFu;
+            bits = sign | (static_cast<uint32_t>(e + 127) << 23) | (m << 13);
+        }
+    } else if (exp == 31) {
+        bits = sign | 0x7F800000u | (mant << 13);
+    } else {
+        bits = sign | ((exp + 112u) << 23) | (mant << 13);
+    }
+    float out = 0.0f;
+    std::memcpy(&out, &bits, sizeof(out));
+    return out;
+}
 
 ElementType fromOrtType(ONNXTensorElementDataType t)
 {
@@ -57,6 +89,8 @@ public:
         m_providerLabel = "CPU";
 
         // Attach accelerated Execution Providers automatically when compiled into the distro's ORT build.
+        // Note: CUDA, MIGraphX, and ROCM require their dedicated AppendExecutionProvider_* methods
+        // (the generic string-keyed AppendExecutionProvider() does NOT support them).
         if (options.devicePreference != DeviceKind::Cpu) {
             if (options.devicePreference == DeviceKind::Npu && hasProvider("OpenVINOExecutionProvider")) {
                 try {
@@ -64,22 +98,25 @@ public:
                     m_deviceKind = DeviceKind::Npu;
                     m_providerLabel = "OpenVINO-NPU";
                 } catch (...) {}
-            } else if ((options.devicePreference == DeviceKind::Gpu || options.devicePreference == DeviceKind::Auto)) {
+            } else if (options.devicePreference == DeviceKind::Gpu || options.devicePreference == DeviceKind::Auto) {
                 if (hasProvider("CUDAExecutionProvider")) {
                     try {
-                        so.AppendExecutionProvider("CUDA", {});
+                        OrtCUDAProviderOptions cudaOpts{};
+                        so.AppendExecutionProvider_CUDA(cudaOpts);
                         m_deviceKind = DeviceKind::Gpu;
                         m_providerLabel = "CUDA";
                     } catch (...) {}
                 } else if (hasProvider("MIGraphXExecutionProvider")) {
                     try {
-                        so.AppendExecutionProvider("MIGraphX", {});
+                        OrtMIGraphXProviderOptions migxOpts{};
+                        so.AppendExecutionProvider_MIGraphX(migxOpts);
                         m_deviceKind = DeviceKind::Gpu;
                         m_providerLabel = "MIGraphX";
                     } catch (...) {}
                 } else if (hasProvider("ROCMExecutionProvider")) {
                     try {
-                        so.AppendExecutionProvider("ROCM", {});
+                        OrtROCMProviderOptions rocmOpts{};
+                        so.AppendExecutionProvider_ROCM(rocmOpts);
                         m_deviceKind = DeviceKind::Gpu;
                         m_providerLabel = "ROCm";
                     } catch (...) {}
@@ -91,6 +128,12 @@ public:
                     } catch (...) {}
                 }
             }
+        }
+        if (m_deviceKind == DeviceKind::Cpu && hasProvider("XnnpackExecutionProvider")) {
+            try {
+                so.AppendExecutionProvider("XNNPACK", {});
+                m_providerLabel = "XNNPACK";
+            } catch (...) {}
         }
 
         try {
@@ -214,8 +257,20 @@ private:
 
         if (et == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
             t.type = ElementType::Float32;
+            if (n > std::numeric_limits<std::size_t>::max() / sizeof(float)) {
+                throw std::overflow_error("ONNX Runtime output tensor byte size overflow");
+            }
             t.bytes.resize(n * sizeof(float));
             std::memcpy(t.bytes.data(), val.GetTensorData<float>(), t.bytes.size());
+        } else if (et == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+            t.type = ElementType::Float32;
+            if (n > std::numeric_limits<std::size_t>::max() / sizeof(float)) {
+                throw std::overflow_error("ONNX Runtime FP16 output tensor byte size overflow");
+            }
+            t.bytes.resize(n * sizeof(float));
+            const auto *src = reinterpret_cast<const uint16_t *>(val.GetTensorRawData());
+            auto *dst = t.floatData();
+            for (std::size_t i = 0; i < n; ++i) dst[i] = fp16ToFloat32(src[i]);
         } else if (et == ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64) {
             t.type = ElementType::Int64;
             t.bytes.resize(n * sizeof(int64_t));
